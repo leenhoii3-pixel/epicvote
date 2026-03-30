@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>🔥 투표 앱</title>
+
+  <!-- Firebase v8 (이거 핵심🔥) -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+
+</head>
+
+<body style="font-family:sans-serif; max-width:600px; margin:auto;">
+
+<h1>🔥 투표 앱</h1>
+
+<h3>➕ 투표 만들기</h3>
+<input id="question" placeholder="질문"><br><br>
+<input id="opt1" placeholder="선택지1"><br>
+<input id="opt2" placeholder="선택지2"><br><br>
+<button onclick="createPoll()">생성</button>
+
+<hr>
+
+<h2>📊 투표 목록</h2>
+<div id="polls"></div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDzCfZMprslMrV1N8xqJtAjeqigEmZioTc",
+  authDomain: "icmung-af3df.firebaseapp.com",
+  projectId: "icmung-af3df"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const auth = firebase.auth();
+
+let user;
+
+// 🔥 익명 로그인
+auth.signInAnonymously();
+
+auth.onAuthStateChanged(u => {
+  user = u;
+  console.log("로그인됨:", u.uid);
+});
+
+// ✅ 투표 생성
+async function createPoll() {
+  const q = document.getElementById("question").value;
+  const o1 = document.getElementById("opt1").value;
+  const o2 = document.getElementById("opt2").value;
+
+  if (!q || !o1 || !o2) {
+    alert("다 입력해 😡");
+    return;
+  }
+
+  try {
+    await db.collection("polls").add({
+      question: q,
+      options: [
+        { text: o1, count: 0 },
+        { text: o2, count: 0 }
+      ],
+      createdAt: Date.now()
+    });
+
+    alert("🔥 투표 생성 완료!");
+
+    document.getElementById("question").value = "";
+    document.getElementById("opt1").value = "";
+    document.getElementById("opt2").value = "";
+
+  } catch (e) {
+    console.error(e);
+    alert("에러남 😱");
+  }
+}
+
+// 📊 투표 목록 실시간
+db.collection("polls")
+.orderBy("createdAt", "desc")
+.onSnapshot(snapshot => {
+  const container = document.getElementById("polls");
+  container.innerHTML = "";
+
+  snapshot.forEach(doc => {
+    const poll = doc.data();
+
+    const div = document.createElement("div");
+
+    div.innerHTML = `
+      <h3>${poll.question}</h3>
+      ${poll.options.map((o, i) => `
+        <button onclick="vote('${doc.id}', ${i})">
+          ${o.text} (${o.count})
+        </button>
+      `).join("<br>")}
+      
+      <br><br>
+      <input id="c-${doc.id}" placeholder="댓글">
+      <button onclick="comment('${doc.id}')">댓글</button>
+      <div id="comments-${doc.id}"></div>
+      <hr>
+    `;
+
+    container.appendChild(div);
+
+    loadComments(doc.id);
+  });
+});
+
+// 🗳 투표
+async function vote(id, index) {
+  const ref = db.collection("polls").doc(id);
+  const snap = await ref.get();
+  const data = snap.data();
+
+  data.options[index].count++;
+
+  await ref.update({ options: data.options });
+}
+
+// 💬 댓글 추가
+async function comment(id) {
+  const input = document.getElementById("c-" + id);
+  const text = input.value;
+
+  if (!text) return;
+
+  await db.collection("polls")
+    .doc(id)
+    .collection("comments")
+    .add({
+      text: text,
+      createdAt: Date.now()
+    });
+
+  input.value = "";
+}
+
+// 💬 댓글 불러오기
+function loadComments(id) {
+  db.collection("polls")
+    .doc(id)
+    .collection("comments")
+    .orderBy("createdAt")
+    .onSnapshot(snapshot => {
+      const div = document.getElementById("comments-" + id);
+      div.innerHTML = "";
+
+      snapshot.forEach(doc => {
+        const c = doc.data();
+        div.innerHTML += `<p>💬 ${c.text}</p>`;
+      });
+    });
+}
+</script>
+
+</body>
+</html>
